@@ -107,6 +107,7 @@ mkdir -p "$work/project"
 cp -a supabase "$work/project/supabase"
 rm -f "$work/project/supabase/roles.sql"
 python3 - "$work/project/supabase" <<'PY'
+from hashlib import sha256
 from pathlib import Path
 import re
 import sys
@@ -159,6 +160,19 @@ for path in (supabase_root / 'migrations').glob('*.sql'):
         changed += count
 if changed != 8:
     raise SystemExit(f'expected 8 local-only ownership transfers, found {changed}')
+
+# The operational migrator supplies BEGIN/COMMIT around each migration. The
+# pinned local CLI executes LOCK TABLE outside that transaction (SQLSTATE 25P01).
+# In the private copy only, keep the exact original SQL inside one atomic DO:
+# lock, dependency guard and cleanup must all succeed or all roll back.
+catalog = supabase_root / 'migrations' / '20261121010000_clear_legacy_barbecue_catalog.sql'
+if catalog.parent.is_symlink() or catalog.is_symlink() or not catalog.is_file():
+    raise SystemExit('expected regular historical catalog migration in disposable copy')
+original = catalog.read_bytes()
+boundary = b'$local_catalog_atomic$'
+if sha256(original).hexdigest() != 'acc95898eaee13ccfca582b9b1eaf56f05b45e013a79474f2575ee991b8a01e1' or boundary in original:
+    raise SystemExit('historical catalog migration changed; review disposable transaction adapter')
+catalog.write_bytes(b'DO ' + boundary + b'\nBEGIN\n' + original + b'\nEND;\n' + boundary + b';\n')
 PY
 
 project_id="$(cat "$work/project-id" 2>/dev/null || true)"
