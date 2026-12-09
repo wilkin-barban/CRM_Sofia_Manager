@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
@@ -40,6 +40,11 @@ const systemConfigs: Record<string, string> = {
 }
 
 describe('E2E Integration: Sofía, Canais (WhatsApp & Telegram), On/Off & Módulos Administrativos', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.verificarHorarioAtendimento.mockResolvedValue({ dentro: true })
@@ -52,6 +57,7 @@ describe('E2E Integration: Sofía, Canais (WhatsApp & Telegram), On/Off & Módul
   // ─────────────────────────────────────────────────────────────
   describe('1. WhatsApp Inbound via Evolution API', () => {
     it('normalizes 12-digit WhatsApp mobile numbers missing leading 9 and processes the message', async () => {
+      vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only-role')
       const mockSupabaseAdmin = {
         from: vi.fn().mockImplementation((table: string) => {
           if (table === 'configuracoes_sistema') {
@@ -173,6 +179,7 @@ describe('E2E Integration: Sofía, Canais (WhatsApp & Telegram), On/Off & Módul
     })
 
     it('suppresses automation when global channel is disabled', async () => {
+      vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only-role')
       const mockSupabaseAdmin = {
         from: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
@@ -200,6 +207,7 @@ describe('E2E Integration: Sofía, Canais (WhatsApp & Telegram), On/Off & Módul
   // ─────────────────────────────────────────────────────────────
   describe('3. Integração com Horários de Atendimento', () => {
     it('bypasses Sofia and routes off-hours notification when outside schedule', async () => {
+      vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only-role')
       mocks.verificarHorarioAtendimento.mockResolvedValue({
         dentro: false,
         mensagem: 'Estamos fechados no momento. Abrimos às 08:00.',
@@ -301,6 +309,7 @@ describe('E2E Integration: Sofía, Canais (WhatsApp & Telegram), On/Off & Módul
   // ─────────────────────────────────────────────────────────────
   describe('4. Integração com Estoque, RAG e Master Prompt', () => {
     it('enriches prompt with knowledge base chunks and product availability', async () => {
+      vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only-role')
       const mockSupabaseAdmin = {
         from: vi.fn().mockImplementation((table: string) => {
           if (table === 'configuracoes_sistema') {
@@ -391,6 +400,7 @@ describe('E2E Integration: Sofía, Canais (WhatsApp & Telegram), On/Off & Módul
 
       mocks.createAdminClient.mockReturnValue(mockSupabaseAdmin)
 
+      vi.stubEnv('SOFIA_AI_GENERATION_ENABLED', 'true')
       const mockPayload = JSON.stringify({
         choices: [
           {
@@ -411,6 +421,12 @@ describe('E2E Integration: Sofía, Canais (WhatsApp & Telegram), On/Off & Módul
       const result = await processarRagPipeline('conversa-rag-1', 'Qual o cardápio e preços?', 'whatsapp')
       expect(result.sucesso).toBe(true)
       expect(result.respostaIa).toContain('Costela Premium')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const requestBody = JSON.parse(fetchMock.mock.calls[0][1].body)
+      expect(requestBody.messages[0]).toMatchObject({
+        role: 'system',
+        content: expect.stringContaining('Costela Premium'),
+      })
       expect(mocks.enviarMensagemWhatsapp).toHaveBeenCalledWith(
         'conversa-rag-1',
         expect.objectContaining({

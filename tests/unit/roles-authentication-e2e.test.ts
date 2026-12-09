@@ -128,7 +128,7 @@ describe('End-to-End Roles Authentication & Authorization Suite', () => {
       .maybeSingle()
 
     expect(clientError).toBeNull()
-    expect(clientRecord).toBeDefined()
+    expect(clientRecord?.id).toMatch(/^[a-f0-9-]{36}$/)
 
     const destination = getRoleRedirectPath(profile?.funcao, Boolean(clientRecord))
     expect(destination).toBe('/cliente/chat')
@@ -161,7 +161,7 @@ describe('End-to-End Roles Authentication & Authorization Suite', () => {
       .eq('usuario_id', data.user!.id)
       .maybeSingle()
 
-    expect(clientRecord).toBeDefined()
+    expect(clientRecord?.id).toMatch(/^[a-f0-9-]{36}$/)
 
     const destination = getRoleRedirectPath(profile?.funcao, Boolean(clientRecord))
     expect(destination).toBe('/cliente/chat')

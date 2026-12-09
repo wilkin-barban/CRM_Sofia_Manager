@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { existsSync, statSync, readFileSync } from 'node:fs'
+import { existsSync, statSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { generateMetadata } from '@/app/layout'
 import {
@@ -8,7 +8,6 @@ import {
   getBusinessProfile,
   BUSINESS_PROFILE_CONFIG_KEYS,
 } from '@/lib/config/business-profile'
-import { obterCartoesCombosOficiais } from '@/lib/cardapio/cards'
 
 vi.mock('@/lib/config/sistema', () => ({
   obterConfiguracaoSistema: vi.fn(async () => null),
@@ -112,27 +111,18 @@ describe('brand assets resolution and URL compatibility harness', () => {
     expect(String(ogImages![0].url)).toBe('/banners/banner-og-dark-1200x630.png')
   })
 
-  it('verifies all catalog card images resolve to existing /cardapio files with valid image headers', () => {
-    const cards = obterCartoesCombosOficiais()
-    expect(cards.length).toBeGreaterThan(0)
-
-    // Magic headers for image binary formats (PNG: 89 50 4E 47, JPEG: FF D8 FF)
-    const isPng = (buf: Buffer) => buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
-    const isJpeg = (buf: Buffer) => buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
-
-    for (const card of cards) {
-      const imagePaths = [card.urlImagemPrincipal, card.urlImagemSecundaria]
-      for (const imgUrl of imagePaths) {
-        expect(imgUrl.startsWith('/cardapio/')).toBe(true)
-        expect(imgUrl).not.toContain('brasa')
-
-        const diskPath = join(webPublicDir, imgUrl.replace(/^\//, ''))
-        expect(existsSync(diskPath), `Card image missing: ${diskPath}`).toBe(true)
-
-        const buf = readFileSync(diskPath)
-        const hasValidHeader = isPng(buf) || isJpeg(buf)
-        expect(hasValidHeader, `File is not a valid image binary: ${diskPath}`).toBe(true)
-      }
+  it('preserves the shipped product images without restoring retired combo images', () => {
+    const mediaDir = join(webPublicDir, 'cardapio')
+    const filenames = readdirSync(mediaDir)
+    const images = filenames.filter((name) => /^produto_.+[.]png$/.test(name))
+    expect(images).toContain('produto_alcatra_1.png')
+    expect(images).toContain('produto_alcatra_2.png')
+    expect(filenames.some((name) => /^combo_/i.test(name))).toBe(false)
+    for (const name of images) {
+      const bytes = readFileSync(join(mediaDir, name))
+      const header = bytes.subarray(0, 8).toString('hex')
+      // Some legacy files use the .png path but have a JPEG payload.
+      expect(header, name).toMatch(/^(89504e470d0a1a0a$|ffd8ff)/)
     }
   })
 })

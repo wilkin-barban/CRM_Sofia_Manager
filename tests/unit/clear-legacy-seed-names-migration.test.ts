@@ -11,7 +11,6 @@ const MIGRATE_SH_PATH = join(process.cwd(), 'ops/supabase/migrate.sh')
 const SEED_OFICIAL_PATH = join(MIGRATIONS_DIR, '20260816260000_seed_combos_e_base_conhecimento_oficial.sql')
 const SEED_BRAND_PATH = join(MIGRATIONS_DIR, '20260828160000_update_brand_and_combos_brasa_sabor.sql')
 const ORIGIN_MIGRATION_PATH = join(MIGRATIONS_DIR, '20260920020000_replace_retired_origin_in_knowledge.sql')
-const CARDS_PATH = join(process.cwd(), 'apps/web/src/lib/cardapio/cards.ts')
 
 interface Assignment {
   table: string
@@ -43,12 +42,6 @@ function parseAssignments(sql: string): Assignment[] {
   }))
 }
 
-function comboNameFromCards(cards: string, numeroCombo: number): string {
-  const match = cards.match(new RegExp(`numeroCombo: ${numeroCombo},[\\s\\S]*?nome: '([^']*)'`))
-  if (!match) throw new Error(`Combo ${numeroCombo} name not found in cards.ts`)
-  return match[1]
-}
-
 function applyAssignments(mock: Map<string, string[]>, assignments: Assignment[]): number {
   let changed = 0
   for (const assignment of assignments) {
@@ -70,9 +63,9 @@ function runMigrateShValidator(filePath: string) {
   return spawnSync('awk', [awkBody, filePath], { encoding: 'utf8' })
 }
 
-const cards = readFileSync(CARDS_PATH, 'utf8')
-const comboNome1 = comboNameFromCards(cards, 1)
-const comboNome3 = comboNameFromCards(cards, 3)
+// Historical targets of this immutable migration, not the live catalog.
+const comboNome1 = 'Combo 1 – O Clássico da Casa'
+const comboNome3 = 'Combo 3 – Dueto Especial (Frango & Costelinha Suína)'
 const RETIRED_PRODUCT_1 = 'Combo 1 – O Clássico Brasa & Sabor'
 const RETIRED_PRODUCT_3 = 'Combo 3 – Dueto Brasa & Sabor (Frango & Costelinha Suína)'
 const RETIRED_TITLE_1 = 'Combo 1 – O Clássico Brasa & Sabor: Ficha Técnica e Detalhes'
@@ -167,7 +160,7 @@ describe('20260922020000_clear_legacy_seed_names migration', () => {
     )
   })
 
-  it('writes targets that match the current cards.ts catalog and drop the city from the pickup title', () => {
+  it('writes the historical replacement names and drop the city from the pickup title', () => {
     const assignments = parseAssignments(readMigration())
     const targets = new Map(assignments.map((a) => [`${a.table}.${a.column}.${a.source}`, a.target]))
 
