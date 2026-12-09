@@ -8,9 +8,11 @@ import { z } from 'zod'
 import {
   getEvolutionConnectionState,
   getEvolutionQrCode,
+  resolveEvolutionAdminConfig,
 } from '@/lib/whatsapp/evolution-admin-client'
 import { revalidatePath } from 'next/cache'
 import { consolidateAdminUsers } from '@/lib/admin/user-list'
+import { obterConfiguracaoSistema } from '@/lib/config/sistema'
 import { isRetiredProviderConfigKey } from '@/lib/config/retired-config-keys'
 import {
   isUsableDeepSeekApiKey,
@@ -817,6 +819,16 @@ export async function testAuthorizedDeepSeekModel(modelId: unknown): Promise<
   }
 }
 
+async function persistedEvolutionConfig(apiKey: string) {
+  if (typeof apiKey === 'string' && apiKey.trim()) return undefined
+  const [url, key, instance] = await Promise.all([
+    obterConfiguracaoSistema('EVOLUTION_API_URL'),
+    obterConfiguracaoSistema('EVOLUTION_API_KEY'),
+    obterConfiguracaoSistema('EVOLUTION_INSTANCE_NAME'),
+  ])
+  return { EVOLUTION_API_URL: url, EVOLUTION_API_KEY: key, EVOLUTION_INSTANCE_NAME: instance }
+}
+
 /**
  * Server Action: testarConexaoEvolution
  * Verifica a conectividade com a Evolution API e o estado da instância informada.
@@ -828,13 +840,14 @@ export async function testarConexaoEvolution(apiUrl: string, apiKey: string, ins
       return { success: false, error: check.error || 'ACESSO_NEGADO_NAO_AUTENTICADO' }
     }
 
-    if (!apiUrl || !apiKey || !instanceName) {
-      return { success: false, error: 'URL, API Key e Nome da Instância são obrigatórios.' }
-    }
+    const config = resolveEvolutionAdminConfig(
+      { apiUrl, apiKey, instanceName },
+      await persistedEvolutionConfig(apiKey),
+    )
 
     const publicOrigin = process.env.NEXT_PUBLIC_APP_URL || 'https://crmsofiamanager.duckdns.org'
-    const { connected: isConnected, state, data } = await getEvolutionConnectionState(
-      { apiUrl, apiKey, instanceName },
+    const { connected: isConnected, state } = await getEvolutionConnectionState(
+      config,
       publicOrigin,
     )
 
@@ -850,7 +863,7 @@ export async function testarConexaoEvolution(apiUrl: string, apiKey: string, ins
       }
     })
 
-    return { success: true, connected: isConnected, data }
+    return { success: true, connected: isConnected, state }
   } catch (error: any) {
     console.error('Erro na Server Action testarConexaoEvolution:', error)
     return { success: false, error: error.message || 'ERRO_INTERNO' }
@@ -868,13 +881,14 @@ export async function obterQrCodeEvolution(apiUrl: string, apiKey: string, insta
       return { success: false, error: check.error || 'ACESSO_NEGADO_NAO_AUTENTICADO' }
     }
 
-    if (!apiUrl || !apiKey || !instanceName) {
-      return { success: false, error: 'URL, API Key e Nome da Instância são obrigatórios.' }
-    }
+    const config = resolveEvolutionAdminConfig(
+      { apiUrl, apiKey, instanceName },
+      await persistedEvolutionConfig(apiKey),
+    )
 
     const publicOrigin = process.env.NEXT_PUBLIC_APP_URL || 'https://crmsofiamanager.duckdns.org'
     const { qrcode } = await getEvolutionQrCode(
-      { apiUrl, apiKey, instanceName },
+      config,
       publicOrigin,
     )
 

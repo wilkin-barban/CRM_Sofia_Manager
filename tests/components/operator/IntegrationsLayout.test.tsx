@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AdminDashboard from '@/components/operator/AdminDashboard'
 import WhatsAppCard from '@/components/operator/integrations/WhatsAppCard'
-import { salvarConfiguracaoAdmin } from '@/app/actions/admin'
+import { obterQrCodeEvolution, salvarConfiguracaoAdmin, testarConexaoEvolution } from '@/app/actions/admin'
 
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
@@ -73,6 +73,21 @@ describe('Integrações do Sistema', () => {
     expect(screen.queryByText(/Meta Cloud API/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Obter QR Code' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Salvar configuração da Evolution' })).toBeInTheDocument()
+  })
+
+  it('uses the stored configuration to show an unlinked state and generate a QR without reentering the key', async () => {
+    vi.mocked(testarConexaoEvolution).mockResolvedValue({ success: true, connected: false, state: 'connecting' })
+    vi.mocked(obterQrCodeEvolution).mockResolvedValue({ success: true, qrcode: 'data:image/png;base64,aGVsbG8=' })
+    const apiUrl = 'http://evolution-api:8080'
+    render(<WhatsAppCard initialConfigs={{ EVOLUTION_API_URL: apiUrl, EVOLUTION_INSTANCE_NAME: 'asados' }} showToast={vi.fn()} />)
+
+    expect(screen.getByLabelText('Chave da Evolution API')).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: 'Testar Conexão Evolution' }))
+    expect(await screen.findByText(/WhatsApp ainda não conectado/)).toBeInTheDocument()
+    expect(testarConexaoEvolution).toHaveBeenCalledWith(apiUrl, '', 'asados')
+    fireEvent.click(screen.getByRole('button', { name: 'Obter QR Code' }))
+    await waitFor(() => expect(obterQrCodeEvolution).toHaveBeenCalledWith(apiUrl, '', 'asados'))
+    expect(await screen.findByRole('img', { name: /qr code/i })).toBeInTheDocument()
   })
 
   it('saves only Evolution fields and never writes the retired Meta credentials', async () => {
