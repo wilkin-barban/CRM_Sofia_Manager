@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { existsSync, statSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { generateMetadata } from '@/app/layout'
 import {
@@ -103,7 +103,7 @@ describe('brand assets resolution and URL compatibility harness', () => {
     const metadata = await generateMetadata()
     expect(metadata.title).toEqual({
       default: 'Custom Gastro Bar | Atendimento Inteligente',
-      template: '%s | CRM Sofia Manager',
+      template: '%s | Custom Gastro Bar',
     })
 
     // Assets remain deterministic regardless of dynamic text changes
@@ -111,18 +111,10 @@ describe('brand assets resolution and URL compatibility harness', () => {
     expect(String(ogImages![0].url)).toBe('/banners/banner-og-dark-1200x630.png')
   })
 
-  it('preserves the shipped product images without restoring retired combo images', () => {
-    const mediaDir = join(webPublicDir, 'cardapio')
-    const filenames = readdirSync(mediaDir)
-    const images = filenames.filter((name) => /^produto_.+[.]png$/.test(name))
-    expect(images).toContain('produto_alcatra_1.png')
-    expect(images).toContain('produto_alcatra_2.png')
-    expect(filenames.some((name) => /^combo_/i.test(name))).toBe(false)
-    for (const name of images) {
-      const bytes = readFileSync(join(mediaDir, name))
-      const header = bytes.subarray(0, 8).toString('hex')
-      // Some legacy files use the .png path but have a JPEG payload.
-      expect(header, name).toMatch(/^(89504e470d0a1a0a$|ffd8ff)/)
-    }
+  it('ships the Jady identity without legacy catalogue images', () => {
+    expect(DEFAULT_BUSINESS_PROFILE.name).toBe('Dolces da Jady')
+    expect(DEFAULT_BUSINESS_PROFILE.pickupAddress).toContain('exclusivamente por Jady')
+    expect(existsSync(resolve(webPublicDir, 'cardapio/produto_alcatra_1.png'))).toBe(false)
+    expect(existsSync(resolve(webPublicDir, 'logo-casa-de-assados-sofia.svg'))).toBe(false)
   })
 })

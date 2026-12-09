@@ -24,16 +24,16 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL('https://crmsofiamanager.duckdns.org'),
     title: {
       default: `${profile.name} | Atendimento Inteligente`,
-      template: '%s | CRM Sofia Manager',
+      template: `%s | ${profile.name}`,
     },
     description:
-      `CRM Sofia Manager: Plataforma omnichannel de atendimento inteligente, gestão de pedidos e RAG para ${profile.name} (${profile.location}).`,
+      profile.description,
     keywords: [
       'CRM Sofia Manager',
       profile.name,
       profile.shortName,
       'Atendimento Inteligente',
-      'Curitiba',
+      profile.location,
     ],
     authors: [{ name: profile.name }],
     icons: {

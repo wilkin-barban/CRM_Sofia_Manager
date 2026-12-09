@@ -28,10 +28,10 @@ describe('Business Profile configuration', () => {
     process.env = originalEnv
   })
 
-  it('exposes defined default values with Curitiba regional location preserved', () => {
-    expect(DEFAULT_BUSINESS_PROFILE.name).toBe('CRM Sofia Manager')
-    expect(DEFAULT_BUSINESS_PROFILE.shortName).toBe('Sofia CRM')
-    expect(DEFAULT_BUSINESS_PROFILE.location).toContain('Curitiba')
+  it('exposes defined default values for Dolces da Jady', () => {
+    expect(DEFAULT_BUSINESS_PROFILE.name).toBe('Dolces da Jady')
+    expect(DEFAULT_BUSINESS_PROFILE.shortName).toBe('Dolces da Jady')
+    expect(DEFAULT_BUSINESS_PROFILE.location).toBe('Umbará')
     expect(DEFAULT_BUSINESS_PROFILE.pickupAddress).toBeDefined()
     expect(DEFAULT_BUSINESS_PROFILE.personaRole).toBeDefined()
   })
