@@ -106,6 +106,12 @@ trap 'exit 143' TERM
 mkdir -p "$work/project"
 cp -a supabase "$work/project/supabase"
 rm -f "$work/project/supabase/roles.sql"
+fixture_seed="$root/tests/fixtures/local-supabase-service-seed.sql"
+[[ -f "$fixture_seed" && ! -L "$fixture_seed" ]] || {
+  printf '%s\n' 'Disposable service seed is missing or unsafe.' >&2
+  exit 1
+}
+install -m 600 -- "$fixture_seed" "$work/project/supabase/local-service-seed.sql"
 python3 - "$work/project/supabase" <<'PY'
 from hashlib import sha256
 from pathlib import Path
@@ -129,6 +135,13 @@ for source, target in ports.items():
     config, count = re.subn(rf'(?m)^port = {source}$', f'port = {target}', config)
     if count != 1:
         raise SystemExit(f'expected one local port {source}, found {count}')
+config, seed_count = re.subn(
+    r'(?m)^sql_paths = \["\./seed\.sql"\]$',
+    'sql_paths = ["./seed.sql", "./local-service-seed.sql"]',
+    config,
+)
+if seed_count != 1:
+    raise SystemExit('expected one canonical seed entry before the disposable fixture')
 config, expose_count = re.subn(
     r'(?m)^# auto_expose_new_tables = false$',
     'auto_expose_new_tables = true',

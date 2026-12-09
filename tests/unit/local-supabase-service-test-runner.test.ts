@@ -124,7 +124,7 @@ describe('pinned executables and disposable project identity', () => {
     const sandbox = mkdtempSync(join(tmpdir(), 'supabase-runner-'))
     const write = (path: string, source: string, mode = 0o755) => writeFileSync(join(sandbox, path), source, { mode })
     try {
-      for (const dir of ['scripts', 'node_modules/.bin', 'poison', 'tmp', 'supabase/migrations', 'supabase/tests']) {
+      for (const dir of ['scripts', 'node_modules/.bin', 'poison', 'tmp', 'supabase/migrations', 'supabase/tests', 'tests/fixtures']) {
         mkdirSync(join(sandbox, dir), { recursive: true })
       }
       copyFileSync(runnerPath, join(sandbox, 'scripts/run-local-supabase-service-tests.sh'))
@@ -133,6 +133,8 @@ describe('pinned executables and disposable project identity', () => {
       write(catalogPath, catalogInput, 0o600)
       write('supabase/migrations/20250101000000_fixture.sql', 'alter function public.fixture() owner to supabase_admin;\n'.repeat(8))
       write('supabase/tests/sales_receipt_issuance.sql', '-- synthetic receipt fixture\n')
+      const fixturePath = 'tests/fixtures/local-supabase-service-seed.sql'
+      copyFileSync(join(root, fixturePath), join(sandbox, fixturePath))
       write('scripts/workspace-preflight.sh', '#!/bin/bash\nshift 2\nexec "$@"\n')
       const reject = '#!/bin/bash\nprintf "%s\\n" "$0 $*" >> "$SANDBOX/trace"\nexit 93\n'
       for (const command of ['npx', 'supabase', 'vitest', 'docker']) write(`poison/${command}`, reject)
@@ -181,6 +183,10 @@ if not wd.startswith(os.environ['SANDBOX'] + '/tmp/') or not wd.endswith('/proje
     sys.exit(92)
 if args[0] == 'start':
     migration = Path(wd) / 'supabase/migrations/20261121010000_clear_legacy_barbecue_catalog.sql'
+    if 'sql_paths = ["./seed.sql", "./local-service-seed.sql"]' not in config.read_text():
+        sys.exit(87)
+    if not (Path(wd) / 'supabase/local-service-seed.sql').is_file():
+        sys.exit(88)
     Path(os.environ['SANDBOX'] + '/observed-migration').write_text(migration.read_text())
 if args[0] == 'status':
     if '-o' not in args:
