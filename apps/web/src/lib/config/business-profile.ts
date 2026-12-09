@@ -21,17 +21,14 @@ export interface BusinessProfile {
   personaRole: string
 }
 
-/**
- * Default business profile preserved for baseline operations while retaining
- * Curitiba regional validation and identity conventions.
- */
+/** Default identity for the Dolces da Jady deployment. */
 export const DEFAULT_BUSINESS_PROFILE: BusinessProfile = {
-  name: 'CRM Sofia Manager',
-  shortName: 'Sofia CRM',
-  location: 'Curitiba - PR',
-  pickupAddress: 'Balcão Principal',
-  description: 'Plataforma omnichannel de atendimento inteligente e gestão de pedidos.',
-  personaRole: 'assistente virtual inteligente e anfitriã de atendimento',
+  name: 'Dolces da Jady',
+  shortName: 'Dolces da Jady',
+  location: 'Umbará',
+  pickupAddress: 'Endereço informado exclusivamente por Jady após combinar a retirada.',
+  description: 'Gostinho de quero mais. Geladinhos gourmet e pudim artesanal.',
+  personaRole: 'agente virtual de atendimento da Dolces da Jady',
 }
 
 function cleanString(value: unknown): string | null {
