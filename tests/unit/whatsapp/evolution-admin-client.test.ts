@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   getEvolutionConnectionState,
   getEvolutionQrCode,
+  resolveEvolutionAdminConfig,
 } from '@/lib/whatsapp/evolution-admin-client'
 
 afterEach(() => vi.restoreAllMocks())
@@ -51,5 +52,32 @@ describe('Evolution admin client', () => {
     await expect(getEvolutionQrCode(config, 'https://crmsofiamanager.duckdns.org')).resolves.toEqual({ qrcode: 'qr-existing' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock).toHaveBeenCalledWith('http://evolution-api:8080/instance/connect/asados', expect.any(Object))
+  })
+})
+
+describe('stored Evolution pairing credentials', () => {
+  const saved = {
+    EVOLUTION_API_URL: config.apiUrl,
+    EVOLUTION_API_KEY: config.apiKey,
+    EVOLUTION_INSTANCE_NAME: config.instanceName,
+  }
+  const blank = { ...config, apiKey: '' }
+
+  it('resolves the server-side key for the configured URL and instance only', () => {
+    expect(resolveEvolutionAdminConfig(blank, saved)).toEqual({ ...config, apiUrl: 'http://evolution-api:8080' })
+    expect(() => resolveEvolutionAdminConfig({ ...blank, apiUrl: 'https://example.test' }, saved)).toThrow(/configuração/)
+    expect(() => resolveEvolutionAdminConfig({ ...blank, instanceName: 'different' }, saved)).toThrow(/configuração/)
+    expect(() => resolveEvolutionAdminConfig(blank)).toThrow(/configuração/)
+  })
+
+  it('lets an operator explicitly supply a key for a different configuration', () => {
+    const explicit = { apiUrl: 'https://example.test', apiKey: 'explicit', instanceName: 'different' }
+    expect(resolveEvolutionAdminConfig(explicit, saved)).toEqual(explicit)
+  })
+
+  it('does not follow redirects carrying credentials or return an upstream body', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('private upstream diagnostics', { status: 403 }))
+    await expect(getEvolutionConnectionState(config, 'https://crmsofiamanager.duckdns.org')).rejects.toThrow(/^Evolution API respondeu com HTTP 403\.$/)
+    expect(request).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ redirect: 'error' }))
   })
 })

@@ -37,10 +37,6 @@ export default function WhatsAppCard({
       showToast('error', 'Por favor, insira a URL da API antes de testar.')
       return
     }
-    if (!apiKey || apiKey.trim() === '') {
-      showToast('error', 'Por favor, insira a API Key antes de testar.')
-      return
-    }
     if (!instanceName || instanceName.trim() === '') {
       showToast('error', 'Por favor, insira o nome da instância antes de testar.')
       return
@@ -51,11 +47,11 @@ export default function WhatsAppCard({
     try {
       const res = await testarConexaoEvolution(apiUrl, apiKey, instanceName)
       if (res.success) {
-        setEvolutionTestResult({
-          success: true,
-          message: `Conexão bem-sucedida! Instância: "${instanceName}" está ativa/conectada.`
-        })
-        showToast('success', 'Instância conectada com sucesso!')
+        const message = res.connected
+          ? 'Evolution API acessível. WhatsApp conectado.'
+          : 'Evolution API acessível. WhatsApp ainda não conectado. Gere um QR Code para vincular.'
+        setEvolutionTestResult({ success: true, message })
+        showToast('success', message)
       } else {
         setEvolutionTestResult({
           success: false,
@@ -78,10 +74,6 @@ export default function WhatsAppCard({
   const handleGetQrCode = async () => {
     if (!apiUrl || apiUrl.trim() === '') {
       showToast('error', 'Insira a URL do Evolution API.')
-      return
-    }
-    if (!apiKey || apiKey.trim() === '') {
-      showToast('error', 'Insira a API Key.')
       return
     }
     if (!instanceName || instanceName.trim() === '') {
@@ -174,7 +166,7 @@ export default function WhatsAppCard({
                 <input
                   id="evolution-api-key"
                   type={showApiKey ? 'text' : 'password'}
-                  placeholder="Chave global configurada na Evolution API"
+                  placeholder="Deixe em branco para usar a chave salva"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   className="w-full pl-4 pr-10 py-2 bg-zinc-900/40 border border-zinc-850 focus:border-amber-500/80 rounded-xl text-xs text-zinc-200 placeholder-zinc-700 outline-none transition-all focus:ring-1 focus:ring-amber-500/30 disabled:cursor-not-allowed"

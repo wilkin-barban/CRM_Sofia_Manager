@@ -4,6 +4,27 @@ export interface EvolutionAdminConfig {
   instanceName: string
 }
 
+type SavedEvolutionConfig = Record<'EVOLUTION_API_URL' | 'EVOLUTION_API_KEY' | 'EVOLUTION_INSTANCE_NAME', string | null>
+
+export function resolveEvolutionAdminConfig(
+  input: EvolutionAdminConfig,
+  saved?: SavedEvolutionConfig,
+): EvolutionAdminConfig {
+  const apiUrl = typeof input.apiUrl === 'string' ? input.apiUrl.trim().replace(/\/+$/, '') : ''
+  const apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : ''
+  const instanceName = typeof input.instanceName === 'string' ? input.instanceName.trim() : ''
+  if (!apiUrl || !instanceName) throw new Error('Informe a URL da API e o nome da instância.')
+  if (apiKey) return { apiUrl, apiKey, instanceName }
+
+  // Never reuse a stored credential for an unsaved destination or a different instance.
+  const savedUrl = saved?.EVOLUTION_API_URL?.trim().replace(/\/+$/, '')
+  const savedKey = saved?.EVOLUTION_API_KEY?.trim()
+  if (!savedKey || apiUrl !== savedUrl || instanceName !== saved?.EVOLUTION_INSTANCE_NAME?.trim()) {
+    throw new Error('Use a URL e a instância salvas ou informe a chave da nova configuração.')
+  }
+  return { apiUrl, apiKey: savedKey, instanceName }
+}
+
 interface EvolutionResponse {
   base64?: string
   code?: string
@@ -30,8 +51,7 @@ function buildUrl(apiUrl: string, path: string) {
 }
 
 async function readEvolutionError(response: Response) {
-  const body = await response.text().catch(() => '')
-  return `HTTP ${response.status} - ${body || response.statusText}`
+  return 'Evolution API respondeu com HTTP ' + response.status + '.'
 }
 
 function extractQrCode(data: EvolutionResponse) {
@@ -44,7 +64,7 @@ export async function getEvolutionConnectionState(
 ) {
   const response = await fetch(
     buildUrl(config.apiUrl, `/instance/connectionState/${encodeURIComponent(config.instanceName)}`),
-    { method: 'GET', headers: buildHeaders(config.apiKey, publicOrigin) },
+    { method: 'GET', headers: buildHeaders(config.apiKey, publicOrigin), redirect: 'error', signal: AbortSignal.timeout(12_000) },
   )
 
   if (!response.ok) {
@@ -68,13 +88,15 @@ export async function getEvolutionQrCode(
   const headers = buildHeaders(config.apiKey, publicOrigin)
   let response = await fetch(
     buildUrl(config.apiUrl, `/instance/connect/${encodeURIComponent(config.instanceName)}`),
-    { method: 'GET', headers },
+    { method: 'GET', headers, redirect: 'error', signal: AbortSignal.timeout(25_000) },
   )
 
   if (response.status === 404) {
     response = await fetch(buildUrl(config.apiUrl, '/instance/create'), {
       method: 'POST',
       headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(25_000),
       body: JSON.stringify({
         instanceName: config.instanceName,
         qrcode: true,
