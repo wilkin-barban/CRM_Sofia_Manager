@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
@@ -29,6 +29,8 @@ const systemConfigs: Record<string, string> = {
 }
 
 describe('E2E Integration: Cardápio Interativo, Carrinho Persistente, Webhooks e Sofia IA', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.verificarHorarioAtendimento.mockResolvedValue({ dentro: true })
@@ -44,6 +46,7 @@ describe('E2E Integration: Cardápio Interativo, Carrinho Persistente, Webhooks 
   // ─────────────────────────────────────────────────────────────
   describe('1. Fluxo Inbound: Clique no Botão WhatsApp -> Inserção no Carrinho', () => {
     it('processa webhook com buttonsResponseMessage e adiciona item ao carrinho persistente', async () => {
+      vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only-role')
       const mockCliente = {
         id: 'cli-e2e-1',
         nome: 'João da Silva',
@@ -226,10 +229,17 @@ describe('E2E Integration: Cardápio Interativo, Carrinho Persistente, Webhooks 
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: 'test-evo-key',
+          'x-webhook-secret': 'test-secret',
         },
         body: JSON.stringify(webhookPayload),
       })
+
+      const rejected = await handleEvolutionWebhook(new Request(request.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-webhook-secret': 'wrong-test-secret' },
+        body: JSON.stringify(webhookPayload),
+      }))
+      expect(rejected.status).toBe(401)
 
       const response = await handleEvolutionWebhook(request)
       const resJson = await response.json()
@@ -373,7 +383,12 @@ describe('E2E Integration: Cardápio Interativo, Carrinho Persistente, Webhooks 
   // 4. Fluxo E2E: Gateway de Catálogo Multi-Nível
   // ─────────────────────────────────────────────────────────────
   describe('4. Fluxo Gateway: Fallback Transparente de Carrusel para Cartões', () => {
-    it('entrega cartões em alta resolução quando sendCarousel falha ou 2.3.7', async () => {
+    it('usa botões com o produto cadastrado quando o carrossel habilitado falha', async () => {
+      vi.stubEnv('EVOLUTION_API_URL', systemConfigs.EVOLUTION_API_URL)
+      vi.stubEnv('EVOLUTION_API_KEY', systemConfigs.EVOLUTION_API_KEY)
+      vi.stubEnv('EVOLUTION_INSTANCE_NAME', systemConfigs.EVOLUTION_INSTANCE_NAME)
+      vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', undefined)
+      vi.stubEnv('WHATSAPP_INTERACTIVE_CAROUSEL_ENABLED', 'true')
       // Simular erro 404 da Evolution 2.3.7
       global.fetch = vi.fn()
         .mockResolvedValueOnce({
@@ -402,6 +417,10 @@ describe('E2E Integration: Cardápio Interativo, Carrinho Persistente, Webhooks 
 
       expect(res.success).toBe(true)
       expect(res.modoUtilizado).toBe('BUTTONS_FALLBACK')
+      expect(global.fetch).toHaveBeenNthCalledWith(1, expect.stringContaining('/message/sendCarousel/'), expect.anything())
+      expect(global.fetch).toHaveBeenNthCalledWith(2, expect.stringContaining('/message/sendButtons/'), expect.objectContaining({
+        body: expect.stringContaining('cart:add:prod-1'),
+      }))
     })
   })
 })

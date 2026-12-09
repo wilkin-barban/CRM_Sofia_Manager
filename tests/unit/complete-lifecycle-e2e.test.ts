@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
@@ -85,6 +85,8 @@ describe('E2E Lifecycle Test: Ciclo Completo de Pedidos (Sem e Com Intervenção
       ativo: true,
     },
   ]
+
+  afterEach(() => { vi.unstubAllEnvs() })
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -474,6 +476,8 @@ describe('E2E Lifecycle Test: Ciclo Completo de Pedidos (Sem e Com Intervenção
 
         mocks.createAdminClient.mockReturnValue(mockSupabaseAdmin)
 
+        vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only-role')
+        vi.stubEnv('WHATSAPP_INTERACTIVE_CAROUSEL_ENABLED', 'true')
         // Enviar cardápio interativo para o WhatsApp
         const result = await enviarCardapioWhatsApp({
           telefone: mockCliente.telefone,
@@ -602,7 +606,9 @@ describe('E2E Lifecycle Test: Ciclo Completo de Pedidos (Sem e Com Intervenção
         expect(textoCardapioTg).toContain('R$ 69,90')
         expect(textoCardapioTg.toUpperCase()).toContain('COSTELA FOGO DE CHÃO (KG)')
         expect(textoCardapioTg).toContain('R$ 79,90')
-        expect(textoCardapioTg).toContain('produtos e combos especiais')
+        expect(textoCardapioTg).toContain('produtos disponíveis para pedido')
+        expect(textoCardapioTg).toContain(mockProdutos[0].descricao)
+        expect(textoCardapioTg).toContain(mockProdutos[0].url_imagem)
       })
 
       it('processa mensagem do cliente no webhook do Telegram e responde com Sofia', async () => {

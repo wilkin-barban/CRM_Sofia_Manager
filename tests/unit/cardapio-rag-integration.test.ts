@@ -38,10 +38,11 @@ describe('Cardápio RAG Integration: Entrega Consultiva no Pipeline DeepSeek', (
 
   afterEach(() => {
     process.env = originalEnv
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
-  it('delivers cardápio in mock mode with Curitibana conversational warmth and meat cuts', async () => {
+  it('offers human assistance without inventing a catalog when the provider is unavailable', async () => {
     mockSupabase.single.mockResolvedValue({
       data: {
         id: 'conversa-1',
@@ -100,11 +101,15 @@ describe('Cardápio RAG Integration: Entrega Consultiva no Pipeline DeepSeek', (
       }
     })
 
+    const provider = vi.fn()
+    vi.stubGlobal('fetch', provider)
     const result = await processarRagPipeline('conversa-1', 'Gostaria de ver o cardápio de vocês', 'web')
 
     expect(result.sucesso).toBe(true)
     expect(result.respostaIa).toBeDefined()
-    expect(result.respostaIa?.toLowerCase()).toContain('cardápio')
-    expect(result.respostaIa?.toLowerCase()).toContain('costela')
+    expect(result.respostaIa).toContain('atendimento humano')
+    expect(result.respostaIa).not.toMatch(/Costela|Picanha|R\$/i)
+    expect(mockSupabase.rpc).toHaveBeenCalledWith('buscar_produtos_disponiveis')
+    expect(provider).not.toHaveBeenCalled()
   })
 })

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { processarRagPipeline } from '@/lib/ai/openrouter'
 
 vi.mock('@/lib/supabase/admin', () => ({
@@ -26,9 +26,12 @@ import { createAdminClient } from '@/lib/supabase/admin'
 describe('Sofia Order Cancellation & Modification Handoff Pipeline', () => {
   let mockSupabase: any
   let mockConversa: any
+  let updateConversation: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.stubEnv('DEEPSEEK_API_KEY', '')
+    updateConversation = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) })
 
     mockConversa = {
       id: 'conversa-1',
@@ -50,7 +53,14 @@ describe('Sofia Order Cancellation & Modification Handoff Pipeline', () => {
             select: vi.fn().mockReturnThis(),
             eq: vi.fn().mockReturnThis(),
             single: vi.fn().mockResolvedValue({ data: mockConversa, error: null }),
-            update: vi.fn().mockReturnThis(),
+            update: updateConversation,
+          }
+        }
+        if (table === 'horarios_atendimento') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            order: vi.fn().mockResolvedValue({ data: [], error: null }),
           }
         }
         if (table === 'pedidos') {
@@ -102,11 +112,12 @@ describe('Sofia Order Cancellation & Modification Handoff Pipeline', () => {
     vi.mocked(createAdminClient).mockReturnValue(mockSupabase)
   })
 
-  it('responds with empathy and triggers human handoff when client asks to cancel an order', async () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('triggers human handoff for cancellation even without a provider', async () => {
     const result = await processarRagPipeline('conversa-1', 'Gostaria de cancelar meu pedido por favor', 'web')
 
     expect(result.sucesso).toBe(true)
-    expect(result.respostaIa).toContain('Compreendo perfeitamente')
     expect(result.respostaIa).toContain('atendimento humano')
 
     // Verify silenciar_sofia_cliente was called
@@ -116,6 +127,6 @@ describe('Sofia Order Cancellation & Modification Handoff Pipeline', () => {
     }))
 
     // Verify conversation was set to status: 'aberta' and ia_ativa: false
-    expect(mockSupabase.from).toHaveBeenCalledWith('conversas')
+    expect(updateConversation).toHaveBeenCalledWith({ status: 'aberta', ia_ativa: false })
   })
 })

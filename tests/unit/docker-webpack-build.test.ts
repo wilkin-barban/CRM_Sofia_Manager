@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest'
 const dockerfile = readFileSync(join(process.cwd(), 'Dockerfile'), 'utf8')
 
 describe('production web image bundler', () => {
-  it('uses the supported Next 16 webpack fallback instead of the reproducibly crashing Turbopack build', () => {
-    expect(dockerfile).toContain('RUN npm run build --workspace @asados/web -- --webpack')
+  it('delegates to the workspace command, which explicitly uses webpack', () => {
+    const workspace = JSON.parse(readFileSync(join(process.cwd(), 'apps/web/package.json'), 'utf8'))
+    expect(dockerfile).toMatch(/^RUN npm run build --workspace @asados\/web\s*$/m)
+    expect(workspace.scripts.build).toBe('next build --webpack')
   })
 })
