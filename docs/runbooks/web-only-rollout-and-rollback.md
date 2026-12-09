@@ -1,10 +1,10 @@
 # Rehearse and run the web-only rollout with rollback
 
-This runbook prepares a rollout. It does not authorize one. Build, deploy, prune and any production mutation stay blocked until the maintainer authorizes them explicitly, with a named image reference and a named operator.
+This runbook prepares a rollout. It does not authorize one. Production build, deploy, prune and any production mutation stay blocked until the maintainer authorizes them explicitly, with a named image reference and a named operator.
 
 ## Scope
 
-Only the `web` service is replaced. The scheduler service and the operational gates are never stopped, recreated or rewritten by this procedure, and `--closed-gates` is not part of it. Host Docker is touched only by the authorized rollout step below; the rehearsal in this document is entirely offline.
+Only the `web` service is replaced. The scheduler service and the operational gates are never stopped, recreated or rewritten by this procedure, and `--closed-gates` is not part of it. The offline rehearsal does not contact Docker. The optional isolated image-switch rehearsal uses a disposable Docker project and cannot target the production stack.
 
 Never run, in any step: `docker image prune -a`, `docker system prune`, `docker rm`, `docker rmi`, `docker volume` operations, or any deletion of the active bundle directory, of the `PREVIOUS_ID` image, or of its `rollback-<sha>` tags.
 
@@ -41,15 +41,17 @@ What it proves, and what it does not:
 
 ## Rollout
 
-1. **Pre-build verification for the legacy Docker builder (H-9)**:
-   The build host operates with the legacy Docker builder (without `buildx` or containerd image store). In this environment, repeated image builds can fail during layer export (`CreateDiff: ... mount callback failed on /var/lib/containerd/tmpmounts/...`) when stopped anonymous intermediate build containers and dangling layers accumulate. `docker image prune -f` reclaims zero bytes while stopped containers reference those layers.
-   Execute this checklist before running `docker build`:
-   a. Check free disk space: `df -h /` (verify at least 8 GB free space before starting).
-   b. Remove stopped anonymous build containers: `docker rm $(docker ps -aq --filter status=exited --filter status=created)` (strictly targeting exited/created containers; never touch running services).
-   c. Prune dangling builder layers: `docker image prune -f` (verify space is reclaimed).
-   d. Build the candidate image from the reviewed `HEAD`:
-      `docker build -t crm-sofia-web:<recorded-tag> .`
-   e. Record its immutable image ID: `docker inspect crm-sofia-web:<recorded-tag> --format '{{.Id}}'`. Do not reuse a mutable tag as the candidate reference.
+1. Check free disk space before building. If the host is below 8 GB free or
+   a layer export fails, stop the rollout and investigate separately. Do not
+   delete stopped containers or prune images or the shared builder cache to
+   make a deploy pass. Build only the reviewed candidate and record its ID:
+
+   ```bash
+   df -h /
+   docker build -t crm-sofia-web:<recorded-tag> .
+   docker image inspect crm-sofia-web:<recorded-tag> --format '{{.Id}}'
+   ```
+
 2. Confirm the preconditions table once more, including that the rollback image is still present.
 3. Run the authorized web-only deploy, with the image reference recorded in the window ledger:
 
@@ -79,6 +81,33 @@ scripts/deploy-web.sh rollback
 ```
 
 This reads the version 2 release state, recreates the web service from the recorded rollback bundle with the explicit project binding, waits for health, runs the read-only smoke checks and the ingress probe, and fails closed if the previous image is missing. After it reports success, verify the served origin again and record the image ID that is now running.
+
+## Read-only image retention report
+
+Run as the deploy operator, from the operational checkout:
+
+    python3 -B scripts/report-web-retention.py
+
+The report takes a shared lock on the existing deploy lock; if a rollout is
+active, it exits without a report. It validates the v2 release bundle and
+matches its resolved Compose hash against the healthy live web container.
+Image IDs are counted once even when both repository names tag the same image.
+All listed images are preserved; the report never tags or deletes images and
+does not print the resolved Compose model or its environment.
+
+- `no_distinct_rollback_image`: the recorded previous and deployed IDs are
+  identical. A rollback cannot restore a previous build.
+- `alternate_image_missing`: the other recorded ID is not present locally.
+  A bundle alone does not restore the image.
+- An empty blocker list is not permission to clean up. Accumulate evidence from
+  successful web-only releases before considering a separate retention policy.
+
+For a real Docker image-switch rehearsal, use two **local** image IDs with
+a shell. This uses a disposable Compose project, no network, no host mounts,
+and no published ports. It checks A → B → A by exact IDs and health.
+It does not exercise production data, integrations, or the live deployment.
+
+    scripts/rehearse-web-image-switch.sh <image-A-id> <image-B-id>
 
 ## Cleanup after a settled rollout
 
@@ -110,5 +139,4 @@ Record, and store outside the repository if it contains host paths:
 - The rehearsal is a hermetic sandbox, not OS isolation: it proves command order and contracts, never real daemon behavior.
 - A passing rehearsal is a precondition, not an authorization.
 - The active bundle must survive a successful rollout; the version 2 rollback path depends on it.
-- The build host uses the legacy Docker engine builder without `buildx`; the pre-build checklist in step 1 is required to prevent layer export failures from accumulated anonymous containers.
 - Rollback tags and orphaned image layers are out of scope here and belong to a separate cleanup unit.
