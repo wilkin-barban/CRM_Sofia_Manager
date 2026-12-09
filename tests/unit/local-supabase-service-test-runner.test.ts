@@ -115,20 +115,26 @@ describe('service-backed suite segregation', () => {
 
 describe('pinned executables and disposable project identity', () => {
   const canonical = readFileSync(join(root, 'supabase/config.toml'), 'utf8')
+  const catalogPath = 'supabase/migrations/20261121010000_clear_legacy_barbecue_catalog.sql'
+  const canonicalCatalog = readFileSync(join(root, catalogPath), 'utf8')
 
-  type ProbeBehavior = { start?: number | 'signal'; stop?: number; leftovers?: string[]; residual?: boolean; missingImage?: string; mirrorOnly?: string[]; published?: string[] }
+  type ProbeBehavior = { start?: number | 'signal'; stop?: number; leftovers?: string[]; residual?: boolean; missingImage?: string; mirrorOnly?: string[]; published?: string[]; catalogDrift?: boolean }
 
   function probe(bin = '', state = '', behavior: ProbeBehavior = {}) {
     const sandbox = mkdtempSync(join(tmpdir(), 'supabase-runner-'))
     const write = (path: string, source: string, mode = 0o755) => writeFileSync(join(sandbox, path), source, { mode })
     try {
-      for (const dir of ['scripts', 'node_modules/.bin', 'poison', 'tmp', 'supabase/migrations', 'supabase/tests']) {
+      for (const dir of ['scripts', 'node_modules/.bin', 'poison', 'tmp', 'supabase/migrations', 'supabase/tests', 'tests/fixtures']) {
         mkdirSync(join(sandbox, dir), { recursive: true })
       }
       copyFileSync(runnerPath, join(sandbox, 'scripts/run-local-supabase-service-tests.sh'))
       write('supabase/config.toml', canonical, 0o600)
+      const catalogInput = behavior.catalogDrift ? canonicalCatalog + '-- changed' : canonicalCatalog
+      write(catalogPath, catalogInput, 0o600)
       write('supabase/migrations/20250101000000_fixture.sql', 'alter function public.fixture() owner to supabase_admin;\n'.repeat(8))
       write('supabase/tests/sales_receipt_issuance.sql', '-- synthetic receipt fixture\n')
+      const fixturePath = 'tests/fixtures/local-supabase-service-seed.sql'
+      copyFileSync(join(root, fixturePath), join(sandbox, fixturePath))
       write('scripts/workspace-preflight.sh', '#!/bin/bash\nshift 2\nexec "$@"\n')
       const reject = '#!/bin/bash\nprintf "%s\\n" "$0 $*" >> "$SANDBOX/trace"\nexit 93\n'
       for (const command of ['npx', 'supabase', 'vitest', 'docker']) write(`poison/${command}`, reject)
@@ -175,6 +181,13 @@ if sys.argv[0].endswith('/vitest'):
     sys.exit(0)
 if not wd.startswith(os.environ['SANDBOX'] + '/tmp/') or not wd.endswith('/project'):
     sys.exit(92)
+if args[0] == 'start':
+    migration = Path(wd) / 'supabase/migrations/20261121010000_clear_legacy_barbecue_catalog.sql'
+    if 'sql_paths = ["./seed.sql", "./local-service-seed.sql"]' not in config.read_text():
+        sys.exit(87)
+    if not (Path(wd) / 'supabase/local-service-seed.sql').is_file():
+        sys.exit(88)
+    Path(os.environ['SANDBOX'] + '/observed-migration').write_text(migration.read_text())
 if args[0] == 'status':
     if '-o' not in args:
         sys.exit(1)
@@ -198,9 +211,12 @@ if behavior.is_file():
       const log = (name: string) => existsSync(join(sandbox, name)) ? readFileSync(join(sandbox, name), 'utf8') : ''
       expect(readFileSync(join(sandbox, 'supabase/config.toml'), 'utf8')).toBe(canonical)
       expect(readFileSync(join(root, 'supabase/config.toml'), 'utf8')).toBe(canonical)
+      expect(readFileSync(join(sandbox, catalogPath), 'utf8')).toBe(catalogInput)
+      expect(readFileSync(join(root, catalogPath), 'utf8')).toBe(canonicalCatalog)
       return {
         result, sandbox,
         trace: log('trace'),
+        observedMigration: log('observed-migration'),
         calls: log('calls').trim().split('\n').filter(Boolean).map((line) => line.split('|')),
         workdirRemoved: readdirSync(join(sandbox, 'tmp')).length === 0,
       }
@@ -309,6 +325,19 @@ if behavior.is_file():
     expect(trace).toContain('public.ecr.aws/supabase/kong:2.8.1')
     expect(calls.some((call) => call[1].startsWith('start'))).toBe(true)
     expect(workdirRemoved).toBe(true)
+  })
+
+  it('wraps the exact historical SQL in one atomic block in the disposable tree only', () => {
+    const { result, observedMigration } = probe()
+    expect(result.status).toBe(0)
+    expect(observedMigration).toBe('DO $local_catalog_atomic$\nBEGIN\n' + canonicalCatalog + '\nEND;\n$local_catalog_atomic$;\n')
+  })
+
+  it('refuses to boot if the pinned historical SQL changes', () => {
+    const { result, calls } = probe('', '', { catalogDrift: true })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('historical catalog migration changed')
+    expect(calls).toEqual([])
   })
 
   it('never downloads images', () => {

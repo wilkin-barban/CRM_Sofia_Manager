@@ -26,24 +26,27 @@ const { createClient } = await import('@supabase/supabase-js')
 
 describe('Web Client & Operator Unified Cart Management Flow', () => {
   const supabase = createClient(supabaseUrl, supabaseServiceKey)
+  const fixtureProductIds = [
+    'e2050002-3333-4333-8333-000000000001',
+    'e2050002-3333-4333-8333-000000000002',
+  ]
+  const clienteAId = 'e2050001-3333-4333-8333-000000000001'
+  const clienteBId = 'e2050001-3333-4333-8333-000000000002'
 
   it('allows client to assemble a custom order, recalculate totals and isolate from other clients', async () => {
     // 1. Obter produtos reais do banco de dados
-    const { data: produtos } = await supabase
+    const { data: produtos, error: produtoError } = await supabase
       .from('produtos')
       .select('id, nome, preco_centavos')
       .eq('ativo', true)
-      .limit(2)
+      .in('id', fixtureProductIds)
+      .order('id')
 
-    expect(produtos).toBeDefined()
-    expect(produtos!.length).toBeGreaterThanOrEqual(2)
+    expect(produtoError).toBeNull()
+    expect(produtos?.map((item) => item.id)).toEqual(fixtureProductIds)
 
     const prod1 = produtos![0]
     const prod2 = produtos![1]
-
-    // Cliente A e Cliente B
-    const clienteAId = 'c3c3c3c3-c3c3-c3c3-c3c3-c3c3c3c3c3c3'
-    const clienteBId = 'd4d4d4d4-d4d4-d4d4-d4d4-d4d4d4d4d4d4'
 
     // Limpar carrinhos residuais
     await limparCarrinho({ clienteId: clienteAId })
@@ -104,12 +107,13 @@ describe('Web Client & Operator Unified Cart Management Flow', () => {
   })
 
   it('allows operator (admin, supervisor, vendedor) to convert client cart into confirmed order with pickup window', async () => {
-    const clienteId = 'c3c3c3c3-c3c3-c3c3-c3c3-c3c3c3c3c3c3'
+    const clienteId = clienteAId
 
     const { data: prod, error: produtoError } = await supabase
       .from('produtos')
       .select('id, nome, preco_centavos, ativo, controlar_estoque, quantidade_estoque')
       .eq('ativo', true)
+      .in('id', fixtureProductIds)
       .or('controlar_estoque.is.false,quantidade_estoque.gte.1')
       .order('id')
       .limit(1)
