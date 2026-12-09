@@ -44,6 +44,9 @@ jobs:
             git diff --check HEAD^..HEAD
           fi
 
+      - name: Verify read-only web retention
+        run: python3 -B scripts/test-report-web-retention.py
+
       - name: Lint
         run: npm run lint
 
